@@ -1,0 +1,17 @@
+{
+  "rules": {
+    ".read": true,
+    ".write": true
+  },
+  "pillBox": {
+    "device1": {
+      "medicineInfo": "1x Aspirin, 1x Metformin",
+      "schedule": "08:30",
+      "status": "IDLE"
+    }
+  },
+  "caregiver": {
+    "phone": "+15551234567",
+    "name": "Vamsi"
+  }
+}

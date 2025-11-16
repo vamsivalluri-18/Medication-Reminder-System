@@ -1,0 +1,124 @@
+#include <WiFi.h>
+#include <FirebaseESP32.h>
+
+#define WIFI_SSID "YOUR_WIFI_SSID"
+#define WIFI_PASSWORD "YOUR_WIFI_PASSWORD"
+
+#define FIREBASE_HOST "YOUR_FIREBASE_PROJECT_URL"
+#define FIREBASE_AUTH "YOUR_FIREBASE_DATABASE_SECRET"
+
+#define LED_PIN 13
+#define BUZZER_PIN 12
+#define BUTTON_PIN 14
+
+FirebaseData firebaseData;
+FirebaseJson json;
+
+String devicePath = "pillBox/device1";
+String schedulePath = devicePath + "/schedule";
+String infoPath = devicePath + "/medicineInfo";
+String statusPath = devicePath + "/status";
+
+String currentSchedule = "";
+String currentStatus = "IDLE";
+bool alarmActive = false;
+unsigned long alarmStartTime = 0;
+const long alarmDuration = 60000; 
+
+void setup() {
+  Serial.begin(115200);
+  pinMode(LED_PIN, OUTPUT);
+  pinMode(BUZZER_PIN, OUTPUT);
+  pinMode(BUTTON_PIN, INPUT_PULLDOWN);
+
+  digitalWrite(LED_PIN, LOW);
+  digitalWrite(BUZZER_PIN, LOW);
+
+  WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
+  Serial.print("Connecting to Wi-Fi");
+  while (WiFi.status() != WL_CONNECTED) {
+    Serial.print(".");
+    delay(300);
+  }
+  Serial.println("\nConnected");
+
+  Firebase.begin(FIREBASE_HOST, FIREBASE_AUTH);
+  Firebase.reconnectWiFi(true);
+
+  if (!Firebase.beginStream(firebaseData, devicePath)) {
+    Serial.println("Could not begin stream");
+  }
+
+  Firebase.setStreamCallback(firebaseData, streamCallback, streamTimeoutCallback);
+  
+  Firebase.setString(firebaseData, statusPath, "IDLE");
+}
+
+void streamCallback(StreamData data) {
+  Serial.println("Stream data received");
+  Serial.println(data.dataPath());
+  Serial.println(data.dataType());
+
+  if (data.dataPath() == "/schedule") {
+    if (data.dataType() == "string") {
+      currentSchedule = data.stringData();
+      Serial.print("New Schedule: ");
+      Serial.println(currentSchedule);
+    }
+  } else if (data.dataPath() == "/status") {
+    if (data.dataType() == "string") {
+      currentStatus = data.stringData();
+      Serial.print("New Status: ");
+      Serial.println(currentStatus);
+      if (currentStatus == "ALARM") {
+        startAlarm();
+      }
+    }
+  }
+}
+
+void streamTimeoutCallback(bool timeout) {
+  if (timeout) {
+    Serial.println("Stream timeout, resuming...");
+  }
+}
+
+void startAlarm() {
+  Serial.println("ALARM TRIGGERED");
+  alarmActive = true;
+  alarmStartTime = millis();
+  Firebase.setString(firebaseData, statusPath, "ALARMING");
+}
+
+void stopAlarm() {
+  alarmActive = false;
+  digitalWrite(LED_PIN, LOW);
+  digitalWrite(BUZZER_PIN, LOW);
+  Serial.println("Alarm stopped.");
+}
+
+void loop() {
+  if (alarmActive) {
+    digitalWrite(LED_PIN, HIGH);
+    digitalWrite(BUZZER_PIN, HIGH);
+    delay(500);
+    digitalWrite(LED_PIN, LOW);
+    digitalWrite(BUZZER_PIN, LOW);
+    delay(500);
+
+    if (digitalRead(BUTTON_PIN) == HIGH) {
+      Serial.println("Button pressed. Dose TAKEN.");
+      stopAlarm();
+      Firebase.setString(firebaseData, statusPath, "TAKEN");
+      delay(100); 
+    }
+
+    if (millis() - alarmStartTime > alarmDuration) {
+      Serial.println("Alarm timed out. Dose MISSED.");
+      stopAlarm();
+      Firebase.setString(firebaseData, statusPath, "MISSED");
+    }
+  }
+  
+  delay(10);
+}

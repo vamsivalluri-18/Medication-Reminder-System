@@ -1,0 +1,197 @@
+IoT-Based Smart Pill Box & Medication Reminder
+
+This project is a smart medication reminder system using an ESP32, Firebase, and Twilio. It's designed to help patients adhere to their medication schedules by providing local alerts (LED, buzzer) and automatically notifying a caregiver via a phone call if a dose is missed.
+
+Features
+
+Local Alerts: A bright LED and loud buzzer activate at the scheduled time.
+
+Dose Tracking: A physical button allows the user to confirm they have taken their medication.
+
+Real-time Database: Firebase Realtime Database syncs the device status and schedule.
+
+Automatic Caregiver Notification: If a dose is ignored for a set period (e.g., 1 minute), a Firebase Cloud Function triggers an automated voice call to a caregiver via Twilio.
+
+Dynamic & Remote Configuration: Medicine info and schedules can be updated in Firebase without reprogramming the device.
+
+Project Architecture
+
+The system works in three parts:
+
+ESP32 Device (The Pill Box):
+
+Connects to Wi-Fi and establishes a persistent stream to Firebase.
+
+Listens for a status change (e.g., to "ALARM") in the database.
+
+Activates the local LED and buzzer.
+
+Waits for the user to press the button.
+
+If the button is pressed, it updates the status to "TAKEN".
+
+If no button is pressed after 60 seconds, it updates the status to "MISSED".
+
+Firebase (Cloud Backend):
+
+Acts as the central hub for all data.
+
+Realtime Database: Stores the device status, medication schedule, medicine info, and caregiver's phone number.
+
+Cloud Functions: Hosts the Node.js backend logic.
+
+Backend Logic (Node.js + Twilio):
+
+A Firebase Cloud Function listens for changes to the status field.
+
+When the status is set to "MISSED", the function automatically triggers.
+
+It reads the caregiver's phone number and medicine info from the database.
+
+It uses the Twilio API to place an automated voice call to the caregiver, informing them of the missed dose.
+
+Tech Stack & Components
+
+Hardware
+
+ESP32 Development Board
+
+LED (and a ~220-ohm resistor)
+
+Buzzer (Active or Passive)
+
+Push-button
+
+Breadboard and Jumper Wires
+
+Software & Cloud
+
+Embedded: C++ / Arduino IDE
+
+Cloud Database: Firebase Realtime Database
+
+Backend: Node.js (running on Firebase Cloud Functions)
+
+Notification Service: Twilio (for automated voice calls)
+
+Setup Instructions
+
+1. Hardware Setup (ESP32)
+
+Connect the components to your ESP32 as follows:
+
+LED: GPIO 13 -> 220-ohm Resistor -> LED -> GND
+
+Buzzer: GPIO 12 -> Buzzer -> GND
+
+Button: GPIO 14 -> Button. The other side of the button connects to 3.3V.
+
+2. Firebase Setup
+
+Create a new project in the Firebase Console.
+
+Go to Realtime Database and create a database (e.g., in us-central1).
+
+Important: Find your Database URL (e.g., https://your-project-id.firebaseio.com/). This is your FIREBASE_HOST.
+
+Go to Project Settings > Service accounts > Database secrets and copy your secret. This is your FIREBASE_AUTH.
+
+In the Data tab, import the following JSON structure (or create it manually):
+
+{
+  "pillBox": {
+    "device1": {
+      "medicineInfo": "1x Aspirin, 1x Metformin",
+      "schedule": "08:30",
+      "status": "IDLE"
+    }
+  },
+  "caregiver": {
+    "phone": "+15551234567",
+    "name": "Vamsi"
+  }
+}
+
+
+In the Rules tab, set them to true for testing (Note: this is insecure for production):
+
+{
+  "rules": {
+    ".read": true,
+    ".write": true
+  }
+}
+
+
+3. Twilio Setup
+
+Create a Twilio account.
+
+Buy a Twilio Phone Number.
+
+Find your Account SID and Auth Token on your dashboard.
+
+4. Embedded Code (Arduino IDE)
+
+Open the Arduino IDE.
+
+Install the FirebaseESP32 library from the Library Manager.
+
+Load the ESP32-Code.cpp file.
+
+Fill in the placeholders at the top of the file:
+
+#define WIFI_SSID "YOUR_WIFI_SSID"
+#define WIFI_PASSWORD "YOUR_WIFI_PASSWORD"
+
+#define FIREBASE_HOST "YOUR_FIREBASE_PROJECT_URL" // e.g., "[https://my-project-123.firebaseio.com](https://my-project-123.firebaseio.com)"
+#define FIREBASE_AUTH "YOUR_FIREBASE_DATABASE_SECRET"
+
+
+Flash the code to your ESP32.
+
+5. Backend Code (Firebase Functions)
+
+Install Node.js and the Firebase CLI: npm install -g firebase-tools.
+
+Create a new folder for your project, cd into it, and run firebase login.
+
+Initialize Firebase Functions: firebase init functions.
+
+Select your Firebase project.
+
+Choose JavaScript as the language.
+
+Say Y to install dependencies.
+
+Navigate into the functions directory: cd functions.
+
+Install the Twilio library: npm install twilio.
+
+Replace the contents of index.js with the code from Firebase-Function-Code.js.
+
+Fill in your Twilio credentials at the top of index.js:
+
+const twilioSid = "YOUR_TWILIO_ACCOUNT_SID";
+const twilioAuthToken = "YOUR_TWILIO_AUTH_TOKEN";
+const twilioPhoneNumber = "YOUR_TWILIO_PHONE_NUMBER";
+
+
+Deploy your function by running this command from the project's root directory:
+
+firebase deploy --only functions
+
+
+How to Use
+
+Power on the ESP32. It will connect to Wi-Fi and Firebase and set its status to IDLE.
+
+To trigger an alarm, go to your Firebase Database and manually change the status for device1 from "IDLE" to "ALARM".
+
+The ESP32 will detect the change and start the LED and buzzer.
+
+Test Case 1 (Dose Taken): Press the physical button on the ESP32. The alarm will stop, and the status in Firebase will update to "TAKEN".
+
+Test Case 2 (Dose Missed): Do not press the button. After 60 seconds, the ESP32 will stop the alarm and update the status in Firebase to "MISSED".
+
+Test Case 2 (Continued): The Firebase Cloud Function will detect the "MISSED" status, and within a few seconds, the caregiver's phone (the number in your database) will receive an automated voice call.
